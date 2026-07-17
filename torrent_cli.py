@@ -5,8 +5,10 @@ Filmes: YTS · The Pirate Bay · 1337x · SolidTorrents · LimeTorrents
 Jogos:  FitGirl Repacks
 """
 
+import os
 import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
 
 from rich import box
 from rich.columns import Columns
@@ -18,6 +20,7 @@ from rich.table import Table
 from rich.text import Text
 
 import config
+import settings
 from downloader import download
 from searchers.base import TorrentResult
 from searchers import yts, piratebay, l337x, solidtorrents, limetorrents
@@ -260,13 +263,45 @@ class _ChangeModeSignal(Exception):
     pass
 
 
+def _change_dir(kind: str) -> None:
+    """Prompt for a new download folder, persist it and apply immediately."""
+    key = "download_dir" if kind == "filme" else "games_dir"
+    env_var = "TORRENT_DOWNLOAD_DIR" if kind == "filme" else "TORRENT_GAMES_DIR"
+
+    if os.environ.get(env_var):
+        console.print(
+            f"[yellow]Aviso:[/yellow] a variável {env_var} está definida e vai "
+            "sobrepor essa escolha na próxima vez que abrir o terminal.\n"
+        )
+
+    raw = Prompt.ask("[bold]Nova pasta de download[/bold]").strip()
+    if not raw:
+        return
+
+    new_dir = str(Path(raw).expanduser())
+    try:
+        Path(new_dir).mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        console.print(f"[red]Não foi possível usar essa pasta: {e}[/red]\n")
+        return
+
+    settings.save(key, new_dir)
+    if kind == "filme":
+        config.DOWNLOAD_DIR = new_dir
+    else:
+        config.GAMES_DOWNLOAD_DIR = new_dir
+
+    console.print(f"[green]✓[/green] Pasta atualizada: [cyan]{new_dir}[/cyan]\n")
+
+
 def _run_movie_loop() -> None:
     console.print(f"[dim]Pasta de download:[/dim] [cyan]{config.DOWNLOAD_DIR}[/cyan]")
-    console.print("[dim]Altere com TORRENT_DOWNLOAD_DIR[/dim]\n")
+    console.print("[dim]Altere com TORRENT_DOWNLOAD_DIR ou digite 'c'[/dim]\n")
 
     while True:
         query = Prompt.ask(
-            "[bold blue]Filme[/bold blue] [dim](nome · 'n' nova busca · 'm' mudar modo · 'q' sair)[/dim]"
+            "[bold blue]Filme[/bold blue] [dim](nome · 'n' nova busca · 'm' mudar modo"
+            " · 'c' mudar pasta · 'q' sair)[/dim]"
         ).strip()
 
         if not query:
@@ -276,6 +311,9 @@ def _run_movie_loop() -> None:
             raise SystemExit(0)
         if query.lower() in ("m", "modo"):
             raise _ChangeModeSignal()
+        if query.lower() in ("c", "pasta"):
+            _change_dir("filme")
+            continue
 
         results = _search_all(query, _MOVIE_SOURCES)
         results.sort(key=lambda r: r.seeders, reverse=True)
@@ -305,11 +343,12 @@ def _run_movie_loop() -> None:
 
 def _run_game_loop() -> None:
     console.print(f"[dim]Pasta de download:[/dim] [magenta]{config.GAMES_DOWNLOAD_DIR}[/magenta]")
-    console.print("[dim]Altere com TORRENT_GAMES_DIR[/dim]\n")
+    console.print("[dim]Altere com TORRENT_GAMES_DIR ou digite 'c'[/dim]\n")
 
     while True:
         query = Prompt.ask(
-            "[bold magenta]Jogo[/bold magenta] [dim](nome · 'n' nova busca · 'm' mudar modo · 'q' sair)[/dim]"
+            "[bold magenta]Jogo[/bold magenta] [dim](nome · 'n' nova busca · 'm' mudar modo"
+            " · 'c' mudar pasta · 'q' sair)[/dim]"
         ).strip()
 
         if not query:
@@ -319,6 +358,9 @@ def _run_game_loop() -> None:
             raise SystemExit(0)
         if query.lower() in ("m", "modo"):
             raise _ChangeModeSignal()
+        if query.lower() in ("c", "pasta"):
+            _change_dir("jogo")
+            continue
 
         results = _search_all(query, _GAME_SOURCES)
         _display_game_results(results, query)

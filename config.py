@@ -1,14 +1,18 @@
 import os
 from pathlib import Path
 
+import settings
+
+_saved = settings.load()
+
 DOWNLOAD_DIR = os.environ.get(
     "TORRENT_DOWNLOAD_DIR",
-    str(Path.home() / "Downloads" / "Movies")
+    _saved.get("download_dir", str(Path.home() / "Downloads" / "Movies"))
 )
 
 GAMES_DOWNLOAD_DIR = os.environ.get(
     "TORRENT_GAMES_DIR",
-    str(Path.home() / "Downloads" / "Games")
+    _saved.get("games_dir", str(Path.home() / "Downloads" / "Games"))
 )
 
 TRACKERS = "&tr=".join([

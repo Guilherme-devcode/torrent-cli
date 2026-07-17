@@ -66,7 +66,12 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -Uninstall
 
 ## Configuração
 
-As pastas de download podem ser alteradas via variáveis de ambiente:
+Dentro do próprio programa, digite `c` a qualquer momento para mudar a pasta
+de download do modo atual (filme ou jogo). A escolha é salva em
+`~/.torrent-cli/settings.json` e vale para as próximas execuções.
+
+As pastas de download também podem ser alteradas via variáveis de ambiente,
+que têm prioridade sobre o valor salvo:
 
 | Variável | Padrão | Descrição |
 |----------|--------|-----------|
