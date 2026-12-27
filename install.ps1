@@ -103,13 +103,17 @@ $Pip = "$AppDir\.venv\Scripts\pip.exe"
 Ok "requests . rich . beautifulsoup4 . lxml instalados"
 
 # 5. Launcher
-Step 5 $Total "Criando launcher..."
+Step 5 $Total "Criando launchers..."
 New-Item -ItemType Directory -Force -Path $BinDir | Out-Null
 $PythonExe = "$AppDir\.venv\Scripts\python.exe"
-$Script    = "$AppDir\torrent_cli.py"
+$Script    = "$AppDir	orrent_cli.py"
+$GuiScript = "$AppDir\gui.py"
 $BatContent = "@echo off`r`n`"$PythonExe`" `"$Script`" %*"
 Set-Content -Path $BatPath -Value $BatContent -Encoding ASCII
-Ok "Launcher criado: $BatPath"
+$GuiBatPath = Join-Path $BinDir "torrent-cli-gui.bat"
+$GuiBatContent = "@echo off`r`n`"$PythonExe`" `"$GuiScript`" %*"
+Set-Content -Path $GuiBatPath -Value $GuiBatContent -Encoding ASCII
+Ok "Launchers criados: $BatPath ; $GuiBatPath"
 
 # PATH
 $UserPath = [Environment]::GetEnvironmentVariable("PATH", "User")
@@ -142,8 +146,10 @@ if ($aria) {
 Write-Host ""
 Write-Host "[OK] Instalacao concluida!" -ForegroundColor Green
 Write-Host ""
-Write-Host "  Execute (novo terminal): " -NoNewline
+Write-Host "  Terminal (novo terminal): " -NoNewline
 Write-Host "torrent-cli" -ForegroundColor Cyan
+Write-Host "  GUI (novo terminal):      " -NoNewline
+Write-Host "torrent-cli-gui" -ForegroundColor Cyan
 Write-Host "  Desinstalar:            " -NoNewline
 Write-Host "powershell -ExecutionPolicy Bypass -File install.ps1 -Uninstall" -ForegroundColor Yellow
 Write-Host ""

@@ -91,15 +91,27 @@ step 4 "Instalando dependências Python..."
 "$INSTALL_DIR/.venv/bin/pip" install --quiet -r "$INSTALL_DIR/requirements.txt"
 ok "requests · rich · beautifulsoup4 · lxml instalados"
 
-# 5. Launcher
-step 5 "Criando launcher em $LAUNCHER..."
+# 5. Launchers
+step 5 "Criando launchers em $BIN_DIR..."
 mkdir -p "$BIN_DIR"
 cat > "$LAUNCHER" <<LAUNCHER
 #!/usr/bin/env bash
 exec "$INSTALL_DIR/.venv/bin/python" "$INSTALL_DIR/torrent_cli.py" "\$@"
 LAUNCHER
 chmod +x "$LAUNCHER"
-ok "torrent-cli pronto em $LAUNCHER"
+cat > "$BIN_DIR/torrent-cli-gui" <<'LAUNCHER'
+#!/usr/bin/env bash
+DIR="$HOME/.local/share/torrent-cli"
+exec "$DIR/.venv/bin/python" "$DIR/gui.py" "$@"
+LAUNCHER
+# fix DIR to INSTALL_DIR at install-time? easier inline:
+# (overwrite with correct path)
+cat > "$BIN_DIR/torrent-cli-gui" <<LAUNCHER
+#!/usr/bin/env bash
+exec "$INSTALL_DIR/.venv/bin/python" "$INSTALL_DIR/gui.py" "\$@"
+LAUNCHER
+chmod +x "$BIN_DIR/torrent-cli-gui"
+ok "torrent-cli e torrent-cli-gui prontos em $BIN_DIR"
 
 # ── Cliente torrent ────────────────────────────────────────────────────────────
 echo ""
@@ -134,6 +146,7 @@ fi
 echo ""
 echo -e "${BOLD}${GREEN}✓ Instalação concluída!${NC}"
 echo ""
-echo -e "  Execute:       ${BOLD}torrent-cli${NC}"
+echo -e "  Terminal:      ${BOLD}torrent-cli${NC}"
+echo -e "  GUI:           ${BOLD}torrent-cli-gui${NC}"
 echo -e "  Desinstalar:   ${BOLD}bash install.sh --uninstall${NC}"
 echo ""

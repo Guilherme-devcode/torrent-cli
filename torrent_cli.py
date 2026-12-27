@@ -5,13 +5,9 @@ Filmes: YTS · The Pirate Bay · 1337x · SolidTorrents · LimeTorrents
 Jogos:  FitGirl Repacks
 """
 
-import os
-import sys
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 from rich import box
-from rich.columns import Columns
 from rich.console import Console
 from rich.panel import Panel
 from rich.progress import Progress, SpinnerColumn, TextColumn
@@ -20,25 +16,17 @@ from rich.table import Table
 from rich.text import Text
 
 import config
-import settings
+from core import (
+    env_overrides_download_dir,
+    get_download_dir,
+    resolve_magnet,
+    search_torrents,
+    set_download_dir,
+)
 from downloader import download
 from searchers.base import TorrentResult
-from searchers import yts, piratebay, l337x, solidtorrents, limetorrents
-from searchers import fitgirl
 
 console = Console()
-
-_MOVIE_SOURCES = [
-    ("YTS", yts.search),
-    ("The Pirate Bay", piratebay.search),
-    ("1337x", l337x.search),
-    ("SolidTorrents", solidtorrents.search),
-    ("LimeTorrents", limetorrents.search),
-]
-
-_GAME_SOURCES = [
-    ("FitGirl", fitgirl.search),
-]
 
 _SEEDS_THRESHOLD_HIGH = 100
 _SEEDS_THRESHOLD_MED = 10
@@ -84,9 +72,7 @@ def _pick_mode() -> str:
         console.print("[red]Digite 'f' para filme ou 'j' para jogo[/red]")
 
 
-def _search_all(query: str, sources: list) -> list[TorrentResult]:
-    results: list[TorrentResult] = []
-
+def _search_all(query: str, kind: str) -> list[TorrentResult]:
     with Progress(
         SpinnerColumn(),
         TextColumn("[progress.description]{task.description}"),
@@ -94,19 +80,13 @@ def _search_all(query: str, sources: list) -> list[TorrentResult]:
         console=console,
     ) as prog:
         prog.add_task(f"[cyan]Buscando: [bold]{query}[/bold]", total=None)
-
-        with ThreadPoolExecutor(max_workers=len(sources)) as ex:
-            futures = {ex.submit(fn, query): name for name, fn in sources}
-            for future in as_completed(futures):
-                name = futures[future]
-                try:
-                    found = future.result()
-                    results.extend(found)
-                    status = f"[green]✓[/green] {len(found)} resultado(s)"
-                except Exception:
-                    status = "[red]✗ erro[/red]"
-                prog.console.print(f"  {name}: {status}")
-
+        results = search_torrents(
+            query,
+            kind,
+            on_source=lambda p: prog.console.print(
+                f"  {p.source}: {'[green]✓[/green] ' + str(p.count) + ' resultado(s)' if p.status == 'ok' else '[red]✗ erro[/red]'}"
+            ),
+        )
     return results
 
 
@@ -197,21 +177,14 @@ def _resolve_magnet(result: TorrentResult) -> str:
 
     if result.source == "1337x" and result.detail_url:
         console.print("[dim]Buscando magnet link na página do torrent...[/dim]")
-        magnet = l337x.get_magnet(result.detail_url)
-        if magnet:
-            result.magnet = magnet
-            return magnet
-
     if result.source == "FitGirl" and result.detail_url:
         console.print("[dim]Buscando magnet links na página do FitGirl...[/dim]")
-        magnets = fitgirl.get_all_magnets(result.detail_url)
-        if not magnets:
-            return ""
-        if len(magnets) == 1:
-            result.magnet = magnets[0][1]
-            return result.magnet
-        return _pick_fitgirl_magnet(magnets)
 
+    magnet, choices = resolve_magnet(result)
+    if magnet:
+        return magnet
+    if choices:
+        return _pick_fitgirl_magnet(choices)
     return ""
 
 
@@ -265,12 +238,10 @@ class _ChangeModeSignal(Exception):
 
 def _change_dir(kind: str) -> None:
     """Prompt for a new download folder, persist it and apply immediately."""
-    key = "download_dir" if kind == "filme" else "games_dir"
-    env_var = "TORRENT_DOWNLOAD_DIR" if kind == "filme" else "TORRENT_GAMES_DIR"
-
-    if os.environ.get(env_var):
+    env_var = env_overrides_download_dir(kind)
+    if env_var:
         console.print(
-            f"[yellow]Aviso:[/yellow] a variável {env_var} está definida e vai "
+            f"[yellow]Aviso:[/yellow] a variável {'TORRENT_DOWNLOAD_DIR' if kind == 'filme' else 'TORRENT_GAMES_DIR'} está definida e vai "
             "sobrepor essa escolha na próxima vez que abrir o terminal.\n"
         )
 
@@ -278,24 +249,17 @@ def _change_dir(kind: str) -> None:
     if not raw:
         return
 
-    new_dir = str(Path(raw).expanduser())
     try:
-        Path(new_dir).mkdir(parents=True, exist_ok=True)
+        new_dir = set_download_dir(kind, raw)
     except OSError as e:
         console.print(f"[red]Não foi possível usar essa pasta: {e}[/red]\n")
         return
-
-    settings.save(key, new_dir)
-    if kind == "filme":
-        config.DOWNLOAD_DIR = new_dir
-    else:
-        config.GAMES_DOWNLOAD_DIR = new_dir
 
     console.print(f"[green]✓[/green] Pasta atualizada: [cyan]{new_dir}[/cyan]\n")
 
 
 def _run_movie_loop() -> None:
-    console.print(f"[dim]Pasta de download:[/dim] [cyan]{config.DOWNLOAD_DIR}[/cyan]")
+    console.print(f"[dim]Pasta de download:[/dim] [cyan]{get_download_dir('filme')}[/cyan]")
     console.print("[dim]Altere com TORRENT_DOWNLOAD_DIR ou digite 'c'[/dim]\n")
 
     while True:
@@ -315,8 +279,7 @@ def _run_movie_loop() -> None:
             _change_dir("filme")
             continue
 
-        results = _search_all(query, _MOVIE_SOURCES)
-        results.sort(key=lambda r: r.seeders, reverse=True)
+        results = _search_all(query, "filme")
         _display_movie_results(results, query)
 
         if not results:
@@ -338,11 +301,11 @@ def _run_movie_loop() -> None:
         )
         confirm = Prompt.ask("[bold]Iniciar download?[/bold]", choices=["s", "n"], default="s")
         if confirm == "s":
-            download(magnet, config.DOWNLOAD_DIR)
+            download(magnet, get_download_dir("filme"))
 
 
 def _run_game_loop() -> None:
-    console.print(f"[dim]Pasta de download:[/dim] [magenta]{config.GAMES_DOWNLOAD_DIR}[/magenta]")
+    console.print(f"[dim]Pasta de download:[/dim] [magenta]{get_download_dir('jogo')}[/magenta]")
     console.print("[dim]Altere com TORRENT_GAMES_DIR ou digite 'c'[/dim]\n")
 
     while True:
@@ -362,7 +325,7 @@ def _run_game_loop() -> None:
             _change_dir("jogo")
             continue
 
-        results = _search_all(query, _GAME_SOURCES)
+        results = _search_all(query, "jogo")
         _display_game_results(results, query)
 
         if not results:
@@ -383,10 +346,16 @@ def _run_game_loop() -> None:
         )
         confirm = Prompt.ask("[bold]Iniciar download?[/bold]", choices=["s", "n"], default="s")
         if confirm == "s":
-            download(magnet, config.GAMES_DOWNLOAD_DIR)
+            download(magnet, get_download_dir("jogo"))
 
 
 def main() -> None:
+    import sys
+    if "--gui" in sys.argv or "--interface" in sys.argv:
+        from gui import main as gui_main
+        gui_main()
+        return
+
     _banner()
 
     mode = _pick_mode()
